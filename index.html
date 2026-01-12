@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gravity Escape</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 20px; width: 100%; text-align: center; color: #0ff; pointer-events: none; }
+        #msg { font-size: 12px; color: #555; }
+        #startBtn { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            padding: 20px; background: #0ff; border: none; font-weight: bold; border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1 id="score">SCORE: 0</h1>
+        <p id="msg">MIRINGKAN HP UNTUK BERGERAK</p>
+    </div>
+    <button id="startBtn">MULAI GAME<br>(Izin Sensor)</button>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let player = { x: canvas.width/2, y: canvas.height/2, size: 20, color: '#0ff' };
+    let score = 0;
+    let traps = [];
+    let gameActive = false;
+    let accel = { x: 0, y: 0 };
+
+    // Minta izin sensor (Khusus Android/iOS modern)
+    startBtn.onclick = () => {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            DeviceOrientationEvent.requestPermission().then(response => {
+                if (response == 'granted') window.addEventListener('deviceorientation', handleMotion);
+            });
+        } else {
+            window.addEventListener('deviceorientation', handleMotion);
+        }
+        startBtn.style.display = 'none';
+        gameActive = true;
+        spawnTrap();
+        update();
+    };
+
+    function handleMotion(e) {
+        // Mengambil data kemiringan HP
+        accel.x = e.gamma / 5; // Kiri-Kanan
+        accel.y = e.beta / 5;  // Atas-Bawah
+    }
+
+    function spawnTrap() {
+        if (!gameActive) return;
+        traps.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            r: 5,
+            maxR: 40 + (score * 2)
+        });
+        setTimeout(spawnTrap, Math.max(500, 1500 - (score * 50)));
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        // Update posisi player berdasarkan sensor
+        player.x += accel.x;
+        player.y += accel.y;
+
+        // Batas layar
+        if (player.x < 0) player.x = 0;
+        if (player.x > canvas.width) player.x = canvas.width;
+        if (player.y < 0) player.y = 0;
+        if (player.y > canvas.height) player.y = canvas.height;
+
+        // Update Traps (Lubang Hitam)
+        traps.forEach((t, i) => {
+            t.r += 0.2; // Lubang membesar
+            
+            // Cek Tabrakan
+            let dx = player.x - t.x;
+            let dy = player.y - t.y;
+            let distance = Math.sqrt(dx*dx + dy*dy);
+            
+            if (distance < t.r + player.size/2) {
+                gameActive = false;
+                alert("GAME OVER! Skor kamu: " + score);
+                location.reload();
+            }
+
+            if (t.r > t.maxR) {
+                traps.splice(i, 1);
+                score++;
+                document.getElementById('score').innerText = "SCORE: " + score;
+            }
+        });
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function draw() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Player (Bola Neon)
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.size, 0, Math.PI*2);
+        ctx.fillStyle = player.color;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = player.color;
+        ctx.fill();
+        ctx.closePath();
+
+        // Traps
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#f00';
+        traps.forEach(t => {
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.r, 0, Math.PI*2);
+            ctx.strokeStyle = '#f00';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.closePath();
+        });
+    }
+</script>
+</body>
+</html>
